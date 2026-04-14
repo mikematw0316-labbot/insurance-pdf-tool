@@ -1,0 +1,15 @@
+{
+  "name": "insurance-pdf-tool",
+  "version": "1.0.0",
+  "description": "保單PDF批次下載工具",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "setup": "npx playwright install chromium --with-deps"
+  },
+  "dependencies": {
+    "express": "^4.18.2",
+    "playwright": "^1.44.0",
+    "archiver": "^6.0.1"
+  }
+}

@@ -1,0 +1,449 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>保單 PDF 批次下載工具</title>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  :root {
+    --bg: #0f1117;
+    --surface: #1a1d27;
+    --border: #2a2d3a;
+    --primary: #4f9cf9;
+    --primary-dim: #1e3a5f;
+    --success: #4caf79;
+    --error: #e05252;
+    --warn: #e0a030;
+    --text: #e8eaf0;
+    --muted: #6b7080;
+    --radius: 10px;
+  }
+  body { background: var(--bg); color: var(--text); font-family: 'Segoe UI', system-ui, sans-serif; font-size: 14px; min-height: 100vh; }
+  .container { max-width: 900px; margin: 0 auto; padding: 32px 20px 60px; }
+  h1 { font-size: 22px; font-weight: 700; margin-bottom: 4px; }
+  .subtitle { color: var(--muted); font-size: 13px; margin-bottom: 32px; }
+
+  /* Steps */
+  .step { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 24px; margin-bottom: 16px; }
+  .step-header { display: flex; align-items: center; gap: 10px; margin-bottom: 16px; }
+  .step-num { width: 28px; height: 28px; border-radius: 50%; background: var(--primary-dim); color: var(--primary); font-weight: 700; font-size: 13px; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+  .step-num.done { background: #1e3a2a; color: var(--success); }
+  .step-title { font-weight: 600; font-size: 15px; }
+
+  /* Inputs */
+  input[type="text"], textarea {
+    width: 100%; background: #0f1117; border: 1px solid var(--border); border-radius: 8px;
+    color: var(--text); padding: 10px 14px; font-size: 13px; outline: none; transition: border-color 0.2s;
+  }
+  input[type="text"]:focus, textarea:focus { border-color: var(--primary); }
+  textarea { resize: vertical; min-height: 80px; font-family: monospace; }
+
+  label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 6px; }
+
+  /* Buttons */
+  .btn { display: inline-flex; align-items: center; gap: 6px; padding: 9px 18px; border-radius: 8px; font-size: 13px; font-weight: 600; cursor: pointer; border: none; transition: opacity 0.2s; }
+  .btn:hover:not(:disabled) { opacity: 0.85; }
+  .btn:disabled { opacity: 0.4; cursor: not-allowed; }
+  .btn-primary { background: var(--primary); color: #fff; }
+  .btn-success { background: var(--success); color: #fff; }
+  .btn-outline { background: transparent; border: 1px solid var(--border); color: var(--text); }
+  .btn-danger { background: var(--error); color: #fff; }
+  .btn-sm { padding: 5px 12px; font-size: 12px; }
+
+  /* Table */
+  .table-wrap { border: 1px solid var(--border); border-radius: 8px; overflow: hidden; margin-top: 12px; }
+  table { width: 100%; border-collapse: collapse; }
+  th { background: #11141f; padding: 8px 12px; text-align: left; font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.05em; border-bottom: 1px solid var(--border); }
+  td { padding: 8px 12px; border-bottom: 1px solid var(--border); font-size: 13px; }
+  tr:last-child td { border-bottom: none; }
+  .col-select { width: 40px; }
+
+  select {
+    background: #0f1117; border: 1px solid var(--border); border-radius: 8px;
+    color: var(--text); padding: 9px 12px; font-size: 13px; outline: none; cursor: pointer;
+  }
+
+  /* Progress */
+  .progress-bar-wrap { background: #11141f; border-radius: 99px; height: 8px; margin: 10px 0; overflow: hidden; }
+  .progress-bar { height: 100%; background: var(--primary); border-radius: 99px; transition: width 0.4s; }
+
+  /* CAPTCHA modal */
+  .modal-overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.7); display: flex; align-items: center; justify-content: center; z-index: 100; }
+  .modal { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 28px; width: 380px; max-width: 90vw; }
+  .modal h3 { font-size: 16px; margin-bottom: 4px; }
+  .modal .sub { color: var(--muted); font-size: 12px; margin-bottom: 16px; }
+  .captcha-img { display: block; background: #fff; border-radius: 6px; padding: 4px; margin: 12px 0; max-width: 100%; }
+  .captcha-input { font-size: 20px; letter-spacing: 6px; text-align: center; font-weight: 700; }
+  .modal-actions { display: flex; gap: 10px; margin-top: 16px; }
+  .modal-actions .btn { flex: 1; justify-content: center; }
+
+  /* Log */
+  .log { background: #080a10; border: 1px solid var(--border); border-radius: 8px; padding: 12px 14px; font-family: monospace; font-size: 12px; max-height: 260px; overflow-y: auto; margin-top: 12px; }
+  .log-line { padding: 2px 0; line-height: 1.5; }
+  .log-line.ok { color: var(--success); }
+  .log-line.err { color: var(--error); }
+  .log-line.warn { color: var(--warn); }
+  .log-line.info { color: var(--muted); }
+
+  /* Status badges */
+  .badge { display: inline-block; padding: 2px 8px; border-radius: 99px; font-size: 11px; font-weight: 600; }
+  .badge-ok { background: #1e3a2a; color: var(--success); }
+  .badge-err { background: #3a1e1e; color: var(--error); }
+  .badge-warn { background: #3a2e1a; color: var(--warn); }
+  .badge-skip { background: #222; color: var(--muted); }
+  .badge-wait { background: #1e2a3a; color: var(--primary); }
+
+  .hidden { display: none !important; }
+  .flex { display: flex; }
+  .gap-2 { gap: 8px; }
+  .mt-2 { margin-top: 8px; }
+  .mt-3 { margin-top: 12px; }
+  .w-full { width: 100%; }
+
+  /* Result summary */
+  .result-item { display: flex; align-items: flex-start; gap: 8px; padding: 8px 0; border-bottom: 1px solid var(--border); }
+  .result-item:last-child { border-bottom: none; }
+  .result-files { font-size: 11px; color: var(--muted); margin-top: 3px; }
+  .result-files span { margin-right: 8px; }
+  .result-files .ok-file { color: var(--success); }
+  .result-files .miss-file { color: var(--error); }
+</style>
+</head>
+<body>
+<div class="container">
+  <h1>🗂 保單 PDF 批次下載工具</h1>
+  <p class="subtitle">從 Google Sheet 讀取保險名稱，自動到保險事業發展中心逐一查詢並下載 PDF</p>
+
+  <!-- Step 1: Google Sheet -->
+  <div class="step" id="step1">
+    <div class="step-header">
+      <div class="step-num" id="num1">1</div>
+      <div class="step-title">貼上 Google Sheet 網址</div>
+    </div>
+    <label>試算表網址（需設為「知道連結的人可以查看」）</label>
+    <div class="flex gap-2">
+      <input type="text" id="sheetUrl" placeholder="https://docs.google.com/spreadsheets/d/..." style="flex:1">
+      <button class="btn btn-primary" onclick="readSheet()">讀取</button>
+    </div>
+    <div id="sheetError" class="hidden" style="color:var(--error);font-size:12px;margin-top:8px;"></div>
+
+    <div id="colSelector" class="hidden mt-3">
+      <label>選擇「保險名稱」所在欄位</label>
+      <div class="flex gap-2 mt-2">
+        <select id="colSelect" style="flex:1"></select>
+        <button class="btn btn-outline btn-sm" onclick="previewNames()">預覽</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Step 2: Confirm names -->
+  <div class="step hidden" id="step2">
+    <div class="step-header">
+      <div class="step-num" id="num2">2</div>
+      <div class="step-title">確認保險名稱清單</div>
+    </div>
+    <div id="nameCount" style="color:var(--muted);font-size:12px;margin-bottom:10px;"></div>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th class="col-select"><input type="checkbox" id="checkAll" onchange="toggleAll(this)"></th><th>#</th><th>保險名稱</th></tr></thead>
+        <tbody id="nameTbody"></tbody>
+      </table>
+    </div>
+    <div class="flex gap-2 mt-3">
+      <button class="btn btn-primary" style="flex:1" onclick="startJob()">開始批次下載</button>
+    </div>
+  </div>
+
+  <!-- Step 3: Processing -->
+  <div class="step hidden" id="step3">
+    <div class="step-header">
+      <div class="step-num" id="num3">3</div>
+      <div class="step-title">批次查詢中</div>
+    </div>
+    <div id="progressText" style="font-size:13px;color:var(--muted);margin-bottom:6px;"></div>
+    <div class="progress-bar-wrap"><div class="progress-bar" id="progressBar" style="width:0%"></div></div>
+    <div class="log" id="logBox"></div>
+  </div>
+
+  <!-- Step 4: Done -->
+  <div class="step hidden" id="step4">
+    <div class="step-header">
+      <div class="step-num done" id="num4">✓</div>
+      <div class="step-title">下載完成</div>
+    </div>
+    <div id="summaryList"></div>
+    <div class="flex gap-2 mt-3">
+      <button class="btn btn-success" style="flex:1" id="dlZipBtn" onclick="downloadZip()">⬇ 下載全部 ZIP</button>
+      <button class="btn btn-outline" onclick="reset()">重新開始</button>
+    </div>
+  </div>
+</div>
+
+<!-- CAPTCHA Modal -->
+<div class="modal-overlay hidden" id="captchaModal">
+  <div class="modal">
+    <h3 id="captchaInsName"></h3>
+    <div class="sub" id="captchaProgress"></div>
+    <p style="font-size:12px;color:var(--muted);margin-top:4px;">請輸入下方圖片中的數字</p>
+    <img id="captchaImgEl" class="captcha-img" alt="驗證碼">
+    <input type="text" id="captchaInput" class="captcha-input" maxlength="6" placeholder="驗證碼" autocomplete="off" inputmode="numeric">
+    <div class="modal-actions">
+      <button class="btn btn-outline" onclick="skipCurrent()">跳過</button>
+      <button class="btn btn-primary" id="submitCaptchaBtn" onclick="submitCaptcha()">確認送出</button>
+    </div>
+    <div id="captchaError" style="color:var(--error);font-size:12px;margin-top:10px;text-align:center;"></div>
+  </div>
+</div>
+
+<script>
+// ── State ────────────────────────────────────────────────────────────────────
+let sheetData = null; // { headers, data, nameColIdx }
+let nameList = [];    // final list to process
+let jobId = null;
+let totalNames = 0;
+
+// ── Step 1: Read Sheet ────────────────────────────────────────────────────────
+async function readSheet() {
+  const url = document.getElementById('sheetUrl').value.trim();
+  if (!url) return;
+  const errEl = document.getElementById('sheetError');
+  errEl.classList.add('hidden');
+
+  try {
+    const r = await fetch('/api/read-sheet', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ url })
+    });
+    const data = await r.json();
+    if (!r.ok || data.error) { errEl.textContent = data.error; errEl.classList.remove('hidden'); return; }
+
+    sheetData = data;
+
+    // Populate column selector
+    const sel = document.getElementById('colSelect');
+    sel.innerHTML = data.headers.map((h, i) => `<option value="${i}" ${i === data.nameColIdx ? 'selected' : ''}>${h || '(欄 ' + (i+1) + ')'}</option>`).join('');
+    document.getElementById('colSelector').classList.remove('hidden');
+
+    // Auto-preview if nameColIdx found
+    if (data.nameColIdx >= 0) previewNames();
+  } catch (e) { errEl.textContent = '讀取失敗：' + e.message; errEl.classList.remove('hidden'); }
+}
+
+function previewNames() {
+  const colIdx = parseInt(document.getElementById('colSelect').value);
+  const names = sheetData.data.map(r => r[colIdx] || '').filter(n => n.trim());
+
+  const tbody = document.getElementById('nameTbody');
+  tbody.innerHTML = names.map((n, i) => `
+    <tr>
+      <td><input type="checkbox" class="name-check" value="${i}" checked></td>
+      <td style="color:var(--muted)">${i + 1}</td>
+      <td>${escHtml(n)}</td>
+    </tr>`).join('');
+
+  document.getElementById('nameCount').textContent = `共找到 ${names.length} 筆保險名稱`;
+  document.getElementById('num1').classList.add('done');
+  document.getElementById('step2').classList.remove('hidden');
+  document.getElementById('checkAll').checked = true;
+}
+
+function toggleAll(cb) {
+  document.querySelectorAll('.name-check').forEach(c => c.checked = cb.checked);
+}
+
+// ── Step 2: Start Job ─────────────────────────────────────────────────────────
+async function startJob() {
+  const colIdx = parseInt(document.getElementById('colSelect').value);
+  const checked = [...document.querySelectorAll('.name-check:checked')].map(c => parseInt(c.value));
+  nameList = sheetData.data.map(r => r[colIdx] || '').filter((_, i) => checked.includes(i)).filter(n => n.trim());
+
+  if (!nameList.length) { alert('請至少選擇一筆'); return; }
+
+  const r = await fetch('/api/job/start', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ names: nameList })
+  });
+  const d = await r.json();
+  if (!r.ok || d.error) { alert(d.error); return; }
+
+  jobId = d.jobId;
+  totalNames = d.total;
+
+  document.getElementById('num2').classList.add('done');
+  document.getElementById('step3').classList.remove('hidden');
+  document.getElementById('step3').scrollIntoView({ behavior: 'smooth' });
+
+  nextItem();
+}
+
+// ── Step 3: Process Items ─────────────────────────────────────────────────────
+async function nextItem() {
+  const r = await fetch('/api/job/captcha');
+  const d = await r.json();
+
+  if (!r.ok || d.error) { addLog('系統錯誤: ' + (d.error || '未知'), 'err'); return; }
+  if (d.done) { finishJob(); return; }
+
+  updateProgress(d.index, d.total);
+  showCaptchaModal(d);
+}
+
+function showCaptchaModal(d) {
+  document.getElementById('captchaInsName').textContent = d.name;
+  document.getElementById('captchaProgress').textContent = `第 ${d.index + 1} / ${d.total} 筆`;
+  document.getElementById('captchaImgEl').src = 'data:image/png;base64,' + d.captcha;
+  document.getElementById('captchaInput').value = '';
+  document.getElementById('captchaError').textContent = '';
+  document.getElementById('captchaModal').classList.remove('hidden');
+  setTimeout(() => document.getElementById('captchaInput').focus(), 100);
+}
+
+document.addEventListener('keydown', e => {
+  if (e.key === 'Enter' && !document.getElementById('captchaModal').classList.contains('hidden')) {
+    submitCaptcha();
+  }
+});
+
+async function submitCaptcha() {
+  const captcha = document.getElementById('captchaInput').value.trim();
+  if (!captcha) return;
+
+  const btn = document.getElementById('submitCaptchaBtn');
+  btn.disabled = true;
+  btn.textContent = '查詢中...';
+  document.getElementById('captchaError').textContent = '';
+
+  try {
+    const r = await fetch('/api/job/process', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ captcha })
+    });
+    const d = await r.json();
+
+    if (!r.ok) {
+      document.getElementById('captchaError').textContent = '伺服器錯誤，請重試';
+      btn.disabled = false; btn.textContent = '確認送出';
+      return;
+    }
+
+    document.getElementById('captchaModal').classList.add('hidden');
+    btn.disabled = false; btn.textContent = '確認送出';
+
+    const name = d.name;
+
+    if (d.status === 'captcha_error') {
+      addLog(`⚠ 驗證碼錯誤，重新取得：${name}`, 'warn');
+      // Retry - get new captcha
+      const r2 = await fetch('/api/job/captcha');
+      const d2 = await r2.json();
+      if (d2.done) { finishJob(); return; }
+      updateProgress(d2.index, d2.total);
+      showCaptchaModal(d2);
+      return;
+    }
+
+    if (d.status === 'not_found') {
+      addLog(`✗ 查無資料：${name}（${d.message}）`, 'err');
+    } else if (d.status === 'error') {
+      addLog(`✗ 錯誤：${name} — ${d.message}`, 'err');
+    } else if (d.status === 'success') {
+      const ok = d.files.filter(f => f.status === 'ok').length;
+      const miss = d.files.filter(f => f.status !== 'ok').length;
+      addLog(`✓ ${name}　下載 ${ok} 個 PDF${miss ? '，' + miss + ' 個未找到' : ''}`, 'ok');
+    }
+
+    updateProgress(d.nextIndex, totalNames);
+
+    if (d.done) { finishJob(); return; }
+    // Small delay then next
+    setTimeout(nextItem, 500);
+
+  } catch (e) {
+    document.getElementById('captchaError').textContent = '錯誤：' + e.message;
+    btn.disabled = false; btn.textContent = '確認送出';
+  }
+}
+
+async function skipCurrent() {
+  document.getElementById('captchaModal').classList.add('hidden');
+  const r = await fetch('/api/job/skip', { method: 'POST' });
+  const d = await r.json();
+  addLog(`→ 跳過`, 'info');
+  updateProgress(d.nextIndex, totalNames);
+  if (d.done) { finishJob(); return; }
+  setTimeout(nextItem, 300);
+}
+
+function updateProgress(index, total) {
+  const pct = total ? Math.round(index / total * 100) : 0;
+  document.getElementById('progressBar').style.width = pct + '%';
+  document.getElementById('progressText').textContent = `進度：${index} / ${total}（${pct}%）`;
+}
+
+function addLog(msg, type = '') {
+  const box = document.getElementById('logBox');
+  const line = document.createElement('div');
+  line.className = 'log-line ' + type;
+  line.textContent = `[${new Date().toLocaleTimeString('zh-TW')}] ${msg}`;
+  box.appendChild(line);
+  box.scrollTop = box.scrollHeight;
+}
+
+// ── Step 4: Done ──────────────────────────────────────────────────────────────
+async function finishJob() {
+  addLog('── 全部完成 ──', 'info');
+  updateProgress(totalNames, totalNames);
+
+  // Get final results
+  const r = await fetch('/api/job/status');
+  const d = await r.json();
+
+  // Render summary
+  const list = document.getElementById('summaryList');
+  list.innerHTML = (d.results || []).map(item => {
+    let badge, filesHtml = '';
+    if (item.status === 'success') {
+      badge = '<span class="badge badge-ok">成功</span>';
+      filesHtml = '<div class="result-files">' + (item.files || []).map(f =>
+        f.status === 'ok'
+          ? `<span class="ok-file">✓ ${f.type}</span>`
+          : `<span class="miss-file">✗ ${f.type}</span>`
+      ).join('') + '</div>';
+    } else if (item.status === 'not_found') {
+      badge = '<span class="badge badge-warn">查無</span>';
+    } else if (item.status === 'skipped') {
+      badge = '<span class="badge badge-skip">跳過</span>';
+    } else {
+      badge = '<span class="badge badge-err">錯誤</span>';
+    }
+    return `<div class="result-item">${badge}<div><div>${escHtml(item.name)}</div>${filesHtml}</div></div>`;
+  }).join('');
+
+  document.getElementById('num3').classList.add('done');
+  document.getElementById('step4').classList.remove('hidden');
+  document.getElementById('step4').scrollIntoView({ behavior: 'smooth' });
+}
+
+function downloadZip() {
+  if (!jobId) return;
+  window.location.href = `/api/job/${jobId}/download`;
+}
+
+function reset() {
+  location.reload();
+}
+
+function escHtml(s) {
+  return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+
+// Enter key in sheet URL
+document.addEventListener('DOMContentLoaded', () => {
+  document.getElementById('sheetUrl').addEventListener('keydown', e => {
+    if (e.key === 'Enter') readSheet();
+  });
+});
+</script>
+</body>
+</html>

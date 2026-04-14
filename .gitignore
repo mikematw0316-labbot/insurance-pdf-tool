@@ -1,0 +1,5 @@
+node_modules/
+downloads/
+debug.log
+detail_page.html
+*.log
